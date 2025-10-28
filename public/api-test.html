@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Equipment API Tester</title>
+    <style>
+        body { font-family: monospace; padding: 20px; background: #f5f5f5; }
+        h1 { color: #333; }
+        button {
+            margin: 5px;
+            padding: 10px 15px;
+            background: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        button:hover { background: #0056b3; }
+        input {
+            padding: 8px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        #result {
+            background: white;
+            padding: 15px;
+            margin-top: 20px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            background: white;
+            border-radius: 4px;
+        }
+        .success { color: green; }
+        .error { color: red; }
+        h3 { color: #555; margin-top: 0; }
+    </style>
+</head>
+<body>
+    <h1>🔧 Equipment API Tester</h1>
+
+    <!-- Login Section -->
+    <div class="section" id="login-section">
+        <h3>Login</h3>
+        <input type="email" id="email" placeholder="Email" value="admin@test.com">
+        <input type="password" id="password" placeholder="Password" value="password">
+        <button onclick="login()">Login</button>
+        <div style="margin-top: 10px; color: #666;">
+            Test accounts: admin@test.com, employee@test.com, contractor@test.com (all use password: "password")
+        </div>
+    </div>
+
+    <!-- API Test Section -->
+    <div class="section" id="api-section" style="display:none;">
+        <h3>Test Endpoints</h3>
+
+        <div style="margin: 10px 0;">
+            <h4>Authentication</h4>
+            <button onclick="apiCall('/api/auth/user')">GET Current User</button>
+            <button onclick="refreshToken()">Refresh Token</button>
+            <button onclick="logout()">Logout</button>
+        </div>
+
+        <div style="margin: 10px 0;">
+            <h4>Locations</h4>
+            <button onclick="apiCall('/api/locations')">GET All Locations</button>
+            <button onclick="apiCall('/api/locations?type=warehouse')">GET Warehouses</button>
+            <button onclick="apiCall('/api/locations?type=job_site')">GET Job Sites</button>
+            <button onclick="createLocation()">Create Test Location</button>
+            <button onclick="apiCall('/api/locations/1')">GET Location #1</button>
+            <button onclick="updateLocation()">Update Location #1</button>
+            <button onclick="apiCall('/api/locations/1', 'DELETE')">Delete Location #1</button>
+        </div>
+
+        <div style="margin: 10px 0;">
+            <h4>Equipment</h4>
+            <button onclick="apiCall('/api/equipment')">GET All Equipment</button>
+            <button onclick="apiCall('/api/equipment?available=true')">GET Available Equipment</button>
+            <button onclick="createEquipment()">Create Test Equipment</button>
+            <button onclick="apiCall('/api/equipment/1')">GET Equipment #1</button>
+            <button onclick="updateEquipment()">Update Equipment #1</button>
+            <button onclick="updateEquipmentStatus()">Update Equipment #1 Status</button>
+            <button onclick="apiCall('/api/equipment/1', 'DELETE')">Delete Equipment #1</button>
+        </div>
+
+        <div style="margin: 10px 0;">
+            <h4>Equipment Requests</h4>
+            <button onclick="apiCall('/api/requests')">GET All Requests</button>
+            <button onclick="apiCall('/api/requests?status=pending')">GET Pending Requests</button>
+            <button onclick="createRequest()">Create Test Request</button>
+            <button onclick="apiCall('/api/requests/1')">GET Request #1</button>
+            <button onclick="cancelRequest()">Cancel Request #1</button>
+            <button onclick="approveRequest()">Approve Request #1 (Admin)</button>
+            <button onclick="denyRequest()">Deny Request #1 (Admin)</button>
+            <button onclick="apiCall('/api/requests/1', 'DELETE')">Delete Request #1 (Admin)</button>
+        </div>
+
+        <div style="margin: 10px 0;">
+            <h4>Equipment Movements & History</h4>
+            <button onclick="apiCall('/api/movements')">GET All Movements</button>
+            <button onclick="apiCall('/api/movements?movement_type=request_approval')">GET Request Approvals</button>
+            <button onclick="createDirectMovement()">Create Direct Movement (Admin)</button>
+            <button onclick="apiCall('/api/movements/1')">GET Movement #1</button>
+            <button onclick="apiCall('/api/equipment/1/history')">GET Equipment #1 History</button>
+            <button onclick="apiCall('/api/users/2/history')">GET User #2 History</button>
+        </div>
+
+        <div style="margin: 10px 0;">
+            <h4>Admin Dashboard & Analytics</h4>
+            <button onclick="getAdminDashboard()">GET Admin Dashboard</button>
+            <button onclick="getAnalytics()">GET Analytics Report</button>
+            <button onclick="getEquipmentUtilization()">GET Equipment Utilization</button>
+            <button onclick="getMovementAnalytics()">GET Movement Analytics</button>
+            <button onclick="getUserActivityReport()">GET User Activity Report</button>
+            <button onclick="exportMovements()">Export Movements CSV</button>
+        </div>
+    </div>
+
+    <!-- Results -->
+    <div class="section">
+        <h3>Response:</h3>
+        <pre id="result">No requests yet...</pre>
+    </div>
+
+    <script>
+        let token = localStorage.getItem('auth_token');
+        let baseUrl = window.location.origin;
+
+        // Check existing auth
+        if (token) {
+            document.getElementById('login-section').style.display = 'none';
+            document.getElementById('api-section').style.display = 'block';
+            showResult('info', 'Using existing token from localStorage');
+        }
+
+        async function login() {
+            try {
+                const response = await fetch(`${baseUrl}/api/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: document.getElementById('email').value,
+                        password: document.getElementById('password').value
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.token) {
+                    token = data.token;
+                    localStorage.setItem('auth_token', token);
+                    localStorage.setItem('token_expires', data.token_expires_at);
+                    document.getElementById('login-section').style.display = 'none';
+                    document.getElementById('api-section').style.display = 'block';
+                    showResult('success', 'Login successful!', data);
+                } else {
+                    showResult('error', 'Login failed', data);
+                }
+            } catch (error) {
+                showResult('error', 'Error during login', error.message);
+            }
+        }
+
+        async function apiCall(endpoint, method = 'GET', body = null) {
+            try {
+                showResult('info', `Calling ${method} ${endpoint}...`);
+
+                const options = {
+                    method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    }
+                };
+
+                if (body) {
+                    options.body = JSON.stringify(body);
+                }
+
+                const response = await fetch(`${baseUrl}${endpoint}`, options);
+                const data = await response.json();
+
+                if (response.ok) {
+                    showResult('success', `${method} ${endpoint}`, data);
+                } else {
+                    showResult('error', `${method} ${endpoint} (${response.status})`, data);
+                }
+
+                return data;
+            } catch (error) {
+                showResult('error', 'Request Error', error.message);
+            }
+        }
+
+        async function refreshToken() {
+            const data = await apiCall('/api/auth/refresh', 'POST');
+            if (data && data.token) {
+                token = data.token;
+                localStorage.setItem('auth_token', token);
+                localStorage.setItem('token_expires', data.token_expires_at);
+                showResult('success', 'Token refreshed!', data);
+            }
+        }
+
+        async function logout() {
+            await apiCall('/api/auth/logout', 'POST');
+            localStorage.removeItem('auth_token');
+            localStorage.removeItem('token_expires');
+            token = null;
+            document.getElementById('login-section').style.display = 'block';
+            document.getElementById('api-section').style.display = 'none';
+            showResult('info', 'Logged out successfully');
+        }
+
+        function showResult(type, action, data = null) {
+            const resultEl = document.getElementById('result');
+            const timestamp = new Date().toLocaleTimeString();
+            let output = `[${timestamp}] ${action}\n`;
+
+            if (data) {
+                output += '\n' + JSON.stringify(data, null, 2);
+            }
+
+            resultEl.innerHTML = `<span class="${type}">${output}</span>`;
+        }
+
+        // Test data creation functions
+        async function createLocation() {
+            const testLocation = {
+                name: 'Test Site ' + Date.now(),
+                type: 'job_site',
+                address: '123 Test Street'
+            };
+            await apiCall('/api/locations', 'POST', testLocation);
+        }
+
+        async function updateLocation() {
+            const updates = {
+                name: 'Updated Location Name',
+                address: 'Updated Address ' + Date.now()
+            };
+            await apiCall('/api/locations/1', 'PUT', updates);
+        }
+
+        async function createEquipment() {
+            const testEquipment = {
+                name: 'Test Equipment ' + Date.now(),
+                type: 'power_tool',
+                serial_number: 'SN-' + Date.now(),
+                purchase_date: '2024-01-15',
+                notes: 'Test equipment item',
+                initial_location_id: 1  // Main Warehouse
+            };
+            await apiCall('/api/equipment', 'POST', testEquipment);
+        }
+
+        async function updateEquipment() {
+            const updates = {
+                name: 'Updated Equipment Name',
+                notes: 'Updated notes ' + Date.now()
+            };
+            await apiCall('/api/equipment/1', 'PUT', updates);
+        }
+
+        async function updateEquipmentStatus() {
+            const statusUpdate = {
+                status: 'maintenance',
+                condition_notes: 'Needs cleaning and calibration'
+            };
+            await apiCall('/api/equipment/1/status', 'POST', statusUpdate);
+        }
+
+        // Request management functions
+        async function createRequest() {
+            const testRequest = {
+                equipment_item_id: 1,  // Assuming equipment #1 exists
+                to_location_id: 3,     // Downtown Office
+                reason: 'Need this equipment for project work'
+            };
+            await apiCall('/api/requests', 'POST', testRequest);
+        }
+
+        async function cancelRequest() {
+            const cancellation = {
+                status: 'cancelled'
+            };
+            await apiCall('/api/requests/1', 'PUT', cancellation);
+        }
+
+        async function approveRequest() {
+            const approval = {
+                admin_notes: 'Request approved - equipment transferred'
+            };
+            await apiCall('/api/requests/1/approve', 'POST', approval);
+        }
+
+        async function denyRequest() {
+            const denial = {
+                admin_notes: 'Request denied - equipment needed for maintenance'
+            };
+            await apiCall('/api/requests/1/deny', 'POST', denial);
+        }
+
+        // Movement management functions
+        async function createDirectMovement() {
+            const directMove = {
+                equipment_item_id: 2,  // Assuming equipment #2 exists
+                to_user_id: 3,         // Move to contractor
+                to_location_id: 5,     // Construction Site B
+                movement_type: 'direct_assignment',
+                notes: 'Direct assignment for urgent project needs'
+            };
+            await apiCall('/api/movements', 'POST', directMove);
+        }
+
+        // Admin dashboard and analytics functions
+        async function getAdminDashboard() {
+            await apiCall('/api/admin/dashboard', 'GET');
+        }
+
+        async function getAnalytics() {
+            // Get analytics with optional date range
+            const fromDate = '2024-01-01';  // Example date range
+            const toDate = new Date().toISOString().split('T')[0];
+            await apiCall(`/api/admin/analytics?from_date=${fromDate}&to_date=${toDate}`, 'GET');
+        }
+
+        async function getEquipmentUtilization() {
+            await apiCall('/api/admin/analytics/equipment-utilization', 'GET');
+        }
+
+        async function getMovementAnalytics() {
+            await apiCall('/api/admin/analytics/movement-analytics', 'GET');
+        }
+
+        async function getUserActivityReport() {
+            await apiCall('/api/admin/analytics/user-activity', 'GET');
+        }
+
+        async function exportMovements() {
+            await apiCall('/api/admin/export/movements', 'GET');
+        }
+
+        // Check token expiration on load
+        window.addEventListener('load', () => {
+            const expires = localStorage.getItem('token_expires');
+            if (expires && new Date(expires) < new Date()) {
+                localStorage.removeItem('auth_token');
+                localStorage.removeItem('token_expires');
+                token = null;
+                showResult('info', 'Token expired - please login again');
+            }
+        });
+    </script>
+</body>
+</html>
